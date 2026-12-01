@@ -1,0 +1,1988 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Solar & Battery Overnight Charge Planner</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Chart.js for crisp responsive hourly telemetry -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    /* Custom range slider styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 999px;
+      outline: none;
+    }
+    .dark input[type="range"] {
+      background: #1e293b;
+    }
+    html:not(.dark) input[type="range"] {
+      background: #cbd5e1;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #10b981;
+      cursor: pointer;
+      border: 2px solid #090d16;
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.45);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #10b981;
+      cursor: pointer;
+      border: 2px solid #090d16;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased bg-slate-50 text-slate-900 dark:bg-[#090d16] dark:text-slate-100 selection:bg-emerald-500/30 selection:text-emerald-200 pb-12 transition-colors duration-200">
+
+  <!-- Toast Notification Banner (Replaces alert/confirm) -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation / Header -->
+  <header class="border-b border-slate-200 dark:border-slate-800/80 bg-white/90 dark:bg-slate-950/85 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <!-- Brand + Active Location Badge -->
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-600 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+            <svg class="w-6 h-6 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364-6.364l-1.414 1.414M7.05 16.95l-1.414 1.414m12.728 0l-1.414-1.414M7.05 7.05L5.636 5.636M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-base sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+                Solar & Battery Overnight Planner
+              </h1>
+              <button
+                id="btnOpenLocationModal"
+                type="button"
+                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition cursor-pointer"
+                title="Click to change location (stored locally in your browser)"
+              >
+                <svg class="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                <span id="hdrLocationLabel">London, UK</span>
+                <span class="opacity-60">•</span>
+                <span id="hdrArrayBadge">3.43 kWp SW</span>
+              </button>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Plane-of-Array Solar Forecaster & Home Battery Overnight Target SoC Optimizer
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Date, Location, Theme & Settings Controls -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="flex items-center bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-xl px-3 py-1.5">
+          <label for="forecastDate" class="text-xs text-slate-500 dark:text-slate-400 mr-2 font-medium">Date:</label>
+          <input
+            type="date"
+            id="forecastDate"
+            class="bg-transparent text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none cursor-pointer"
+          />
+        </div>
+
+        <button
+          id="btnLocationHeader"
+          type="button"
+          class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-xs font-semibold text-white shadow-sm transition flex items-center gap-1.5"
+          title="Search city/postcode, use GPS, or enter coordinates"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span>Location</span>
+        </button>
+
+        <button
+          id="btnRefreshLive"
+          type="button"
+          class="px-3 py-2 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300/80 dark:hover:bg-slate-700 active:scale-[0.99] text-xs font-semibold text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition flex items-center gap-1.5"
+          title="Fetch live Open-Meteo irradiance forecast"
+        >
+          <svg id="refreshIcon" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span class="hidden sm:inline">Refresh</span>
+        </button>
+
+        <button
+          id="btnToggleSettings"
+          type="button"
+          class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-semibold text-cyan-700 dark:text-cyan-400 border border-cyan-500/40 dark:border-cyan-500/30 transition flex items-center gap-1.5"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span>System & Tariffs</span>
+        </button>
+
+        <button
+          id="btnToggleTheme"
+          type="button"
+          class="p-2 rounded-xl bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-800 transition"
+          title="Toggle Dark / Light Theme"
+          aria-label="Toggle Dark / Light Theme"
+        >
+          <!-- Sun icon shown in dark mode -->
+          <svg id="iconSun" class="w-4 h-4 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <!-- Moon icon shown in light mode -->
+          <svg id="iconMoon" class="w-4 h-4 block dark:hidden text-slate-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Location Configuration Modal -->
+  <div id="locationModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">Configure Location</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Saved locally in your browser only — never hardcoded or shared</p>
+        </div>
+        <button id="btnCloseLocationModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <!-- 1. Search City / Town / Postcode -->
+        <div class="relative">
+          <label for="locSearchInput" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+            Search City, Town, or Postcode
+          </label>
+          <div class="flex gap-2">
+            <div class="relative flex-1">
+              <input
+                id="locSearchInput"
+                type="text"
+                placeholder="e.g., Manchester, Bristol, SW1A 1AA, Austin..."
+                autocomplete="off"
+                class="w-full rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 pl-9 pr-3 py-2 text-sm text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none"
+              />
+              <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </div>
+            <button
+              id="btnUseGps"
+              type="button"
+              class="px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-xs font-semibold text-white transition flex items-center gap-1.5 shrink-0"
+              title="Detect coordinates locally via Browser Geolocation API"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Use My GPS</span>
+            </button>
+          </div>
+
+          <!-- Geocoding Autocomplete Results -->
+          <div id="locSearchResults" class="hidden mt-1.5 max-h-48 overflow-y-auto rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800 shadow-lg"></div>
+        </div>
+
+        <!-- 2. Manual Coordinates & Display Label -->
+        <div class="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">Manual Coordinates & Label</span>
+            <span id="locTimezoneBadge" class="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-mono">
+              TZ: auto
+            </span>
+          </div>
+
+          <div>
+            <label for="locCustomName" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Display Name</label>
+            <input
+              id="locCustomName"
+              type="text"
+              value="London, UK"
+              class="w-full rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="locLatInput" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Latitude (°)</label>
+              <input
+                id="locLatInput"
+                type="number"
+                step="0.0001"
+                min="-90"
+                max="90"
+                value="51.5074"
+                class="w-full rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white font-mono focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label for="locLonInput" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Longitude (°)</label>
+              <input
+                id="locLonInput"
+                type="number"
+                step="0.0001"
+                min="-180"
+                max="180"
+                value="-0.1278"
+                class="w-full rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm text-slate-900 dark:text-white font-mono focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-3 text-xs text-emerald-800 dark:text-emerald-300 flex items-start gap-2">
+          <svg class="w-4 h-4 shrink-0 mt-0.5 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+          <span>
+            <strong>Privacy-First:</strong> Your location and system settings are saved strictly in <code>localStorage</code> inside your own browser. Coordinates are only sent directly to Open-Meteo's public weather API to fetch irradiance forecasts.
+          </span>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 dark:bg-slate-950/70 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
+        <button id="btnCancelLocationModal" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 transition">
+          Cancel
+        </button>
+        <button id="btnSaveLocation" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white shadow transition">
+          Save & Fetch Forecast
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+
+    <!-- Status / Weather Source Banner -->
+    <div id="weatherStatusBanner" class="rounded-2xl bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 px-4 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3 shadow-sm">
+      <div class="flex items-center gap-3">
+        <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+        <div class="text-xs sm:text-sm text-slate-700 dark:text-slate-300" id="weatherStatusText">
+          Loading live solar irradiance forecast...
+        </div>
+      </div>
+      <!-- Manual Weather Scenario Override Pills -->
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <span class="text-xs text-slate-500 mr-1">Simulate Weather:</span>
+        <button type="button" data-weather="live" class="weather-pill px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 transition">
+          Live API
+        </button>
+        <button type="button" data-weather="sunny" class="weather-pill px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/70 transition">
+          ☀️ Clear Sky
+        </button>
+        <button type="button" data-weather="partly" class="weather-pill px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/70 transition">
+          ⛅ Partly Cloudy
+        </button>
+        <button type="button" data-weather="overcast" class="weather-pill px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/70 transition">
+          ☁️ Overcast
+        </button>
+        <button type="button" data-weather="rainy" class="weather-pill px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/70 transition">
+          🌧️ Heavy Rain
+        </button>
+      </div>
+    </div>
+
+    <!-- Collapsible System, Location & Tariff Configuration Drawer -->
+    <section id="settingsPanel" class="hidden rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-xl space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">Hardware, Roof Geometry, Location & Tariff Settings</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Automatically saved to browser localStorage • Export/Import JSON to back up or transfer devices</p>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button id="btnExportJson" type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition">
+            Export JSON
+          </button>
+          <label class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition cursor-pointer">
+            Import JSON
+            <input id="inputImportJson" type="file" accept="application/json" class="hidden" />
+          </label>
+          <button id="btnResetDefaults" type="button" class="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-xs font-semibold text-rose-600 dark:text-rose-400 border border-rose-500/30 transition">
+            Reset Defaults
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <!-- 1. Solar Array & Location Summary -->
+        <div class="space-y-3 bg-slate-50 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800/80">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">1. Solar Array & Location</h3>
+            <button type="button" id="btnSettingsChangeLoc" class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline">
+              Edit Location
+            </button>
+          </div>
+
+          <div class="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs flex items-center justify-between">
+            <div>
+              <span class="font-bold text-slate-900 dark:text-white" id="settingsLocName">London, UK</span>
+              <span class="text-slate-500 dark:text-slate-400 ml-1 font-mono" id="settingsLocCoords">(51.51°, -0.13°)</span>
+            </div>
+            <span class="text-[11px] text-slate-400 font-mono" id="settingsLocTz">auto</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="cfgPanelCount" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Panel Count</label>
+              <input id="cfgPanelCount" type="number" min="1" max="40" value="7" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none" />
+            </div>
+            <div>
+              <label for="cfgPanelWatts" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Panel Wattage (W)</label>
+              <input id="cfgPanelWatts" type="number" min="100" max="750" step="5" value="490" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none" />
+            </div>
+            <div>
+              <label for="cfgTilt" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Roof Tilt / Pitch (°)</label>
+              <input id="cfgTilt" type="number" min="0" max="90" value="35" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none" />
+            </div>
+            <div>
+              <label for="cfgAzimuth" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Azimuth (180=S, 225=SW)</label>
+              <input id="cfgAzimuth" type="number" min="0" max="360" value="225" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <div>
+              <label for="cfgLosses" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">System Losses (%)</label>
+              <input id="cfgLosses" type="number" min="5" max="30" value="14" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none" />
+            </div>
+            <div class="flex flex-col justify-end">
+              <div class="rounded-lg bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300 font-semibold">
+                Peak Array: <span id="lblPeakKwp">3.43</span> kWp
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Home Battery & Export Cap -->
+        <div class="space-y-3 bg-slate-50 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800/80">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">2. Home Battery & Inverter</h3>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="cfgBatteryCap" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Battery Capacity (kWh)</label>
+              <input id="cfgBatteryCap" type="number" min="2" max="60" step="0.1" value="10.2" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm text-slate-900 dark:text-white focus:border-cyan-500 focus:outline-none" />
+            </div>
+            <div>
+              <label for="cfgMaxChargeKw" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Max Charge/Disch (kW)</label>
+              <input id="cfgMaxChargeKw" type="number" min="1" max="20" step="0.5" value="6.0" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm text-slate-900 dark:text-white focus:border-cyan-500 focus:outline-none" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="cfgReservePct" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Backup Reserve (%)</label>
+              <input id="cfgReservePct" type="number" min="5" max="50" value="12" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm text-slate-900 dark:text-white focus:border-cyan-500 focus:outline-none" />
+            </div>
+            <div>
+              <label for="cfgStartSoc" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Current Evening SoC (%)</label>
+              <input id="cfgStartSoc" type="number" min="5" max="100" value="12" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm text-slate-900 dark:text-white focus:border-cyan-500 focus:outline-none" />
+            </div>
+          </div>
+          <div>
+            <label for="cfgMaxExport" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Max Acceptable Solar Export (kWh)</label>
+            <input id="cfgMaxExport" type="number" min="0" max="25" step="0.5" value="0.5" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm text-slate-900 dark:text-white focus:border-cyan-500 focus:outline-none" />
+            <p class="text-[11px] text-slate-500 mt-1">Set to 0 kWh if waiting on Export MPAN (0p export).</p>
+          </div>
+        </div>
+
+        <!-- 3. Tariff Rates & Off-Peak Window -->
+        <div class="space-y-3 bg-slate-50 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800/80">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">3. Tariff Rates & Off-Peak Window</h3>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="cfgNightRate" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Off-Peak Import (p)</label>
+              <input id="cfgNightRate" type="number" min="0" max="60" step="0.01" value="6.66" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none" />
+            </div>
+            <div>
+              <label for="cfgDayRate" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Day Peak Rate (p)</label>
+              <input id="cfgDayRate" type="number" min="5" max="90" step="0.01" value="33.87" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none" />
+            </div>
+            <div>
+              <label for="cfgExportRate" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Export Rate (p)</label>
+              <input id="cfgExportRate" type="number" min="0" max="60" step="0.1" value="15.0" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none" />
+            </div>
+            <div>
+              <label for="cfgTariffPreset" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Tariff Preset</label>
+              <select id="cfgTariffPreset" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-xs text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none">
+                <option value="ev7">7-Hr EV TOU (6.66p / 15p)</option>
+                <option value="octopus">Octopus Go + Outgoing (9.40p / 12p)</option>
+                <option value="nompan">No Export MPAN Yet (0p exp)</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <div>
+              <label for="cfgOffPeakStart" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Off-Peak Start Hour</label>
+              <input id="cfgOffPeakStart" type="number" min="0" max="23" value="23" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none" />
+            </div>
+            <div>
+              <label for="cfgOffPeakEnd" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">Off-Peak End Hour</label>
+              <input id="cfgOffPeakEnd" type="number" min="1" max="12" value="6" class="w-full rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-sm text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Hero Recommendation Card + Top KPI Cards -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Primary Action Recommendation Card (7 Cols) -->
+      <div class="lg:col-span-7 rounded-2xl bg-gradient-to-br from-white via-slate-50 to-cyan-50 dark:from-slate-900 dark:via-slate-900 dark:to-cyan-950/40 border border-cyan-500/40 dark:border-cyan-500/30 p-6 shadow-xl flex flex-col justify-between relative overflow-hidden">
+        <div class="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-cyan-500/10 blur-2xl pointer-events-none"></div>
+
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-cyan-500/15 text-cyan-800 dark:text-cyan-300 border border-cyan-500/30">
+              Overnight Battery Target
+            </span>
+            <span id="lblDateBadge" class="text-xs font-medium text-slate-500 dark:text-slate-400">Tomorrow</span>
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-4 my-2">
+            <h2 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+              Charge to <span id="recTargetSoc" class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-500 to-emerald-500 dark:from-cyan-400 dark:to-emerald-400">--%</span>
+            </h2>
+            <span id="recGridChargeKwh" class="text-sm sm:text-base font-semibold text-cyan-700 dark:text-cyan-300">
+              (+-- kWh from grid tonight)
+            </span>
+          </div>
+
+          <!-- Quick Inline Evening SoC Control -->
+          <div class="mt-3 flex flex-wrap items-center gap-3">
+            <div class="inline-flex items-center gap-2 rounded-xl bg-white/80 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 px-3 py-1.5">
+              <label for="quickStartSoc" class="text-xs font-medium text-slate-600 dark:text-slate-400">
+                Current Evening SoC:
+              </label>
+              <input
+                id="quickStartSoc"
+                type="number"
+                min="5"
+                max="100"
+                value="12"
+                class="w-14 bg-transparent text-xs font-bold text-slate-900 dark:text-white border-b border-cyan-500/60 text-center focus:outline-none"
+              />
+              <span class="text-xs text-slate-500">%</span>
+            </div>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400" id="lblOffPeakWindowSummary">
+              Off-peak window: 23:00–06:00
+            </span>
+          </div>
+
+          <!-- Visual Battery SoC Target Bar -->
+          <div class="mt-4 mb-5">
+            <div class="flex justify-between text-xs text-slate-500 dark:text-slate-400 mb-1.5">
+              <span>Reserve: <strong id="barReserveText" class="text-slate-700 dark:text-slate-300">12%</strong></span>
+              <span>Evening: <strong id="barStartText" class="text-slate-700 dark:text-slate-300">12%</strong></span>
+              <span>Target: <strong id="barTargetText" class="text-cyan-700 dark:text-cyan-300">--%</strong></span>
+            </div>
+            <div class="w-full h-4 rounded-full bg-slate-200 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 p-0.5 flex overflow-hidden">
+              <div id="barReserveFill" class="h-full bg-slate-400 dark:bg-slate-700 rounded-l-full transition-all duration-500" style="width: 12%"></div>
+              <div id="barStartFill" class="h-full bg-slate-500 transition-all duration-500" style="width: 0%"></div>
+              <div id="barChargeFill" class="h-full bg-gradient-to-r from-cyan-500 to-emerald-400 rounded-r-full transition-all duration-500" style="width: 78%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Plain-English Explanation Box -->
+        <div class="rounded-xl bg-white/90 dark:bg-slate-950/75 border border-slate-200 dark:border-slate-800/90 p-4">
+          <p id="recExplanation" class="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+            Calculating optimal overnight charge target based on local irradiance and household demand...
+          </p>
+        </div>
+      </div>
+
+      <!-- 4 Summary Metrics Grid (5 Cols) -->
+      <div class="lg:col-span-5 grid grid-cols-2 gap-4">
+        <!-- Metric 1: Solar Yield -->
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 flex flex-col justify-between shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Solar Forecast</span>
+            <span class="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+              </svg>
+            </span>
+          </div>
+          <div class="my-3">
+            <div class="text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400"><span id="kpiSolarKwh">--</span> <span class="text-base font-semibold text-emerald-600/80 dark:text-emerald-500/80">kWh</span></div>
+            <p id="kpiSolarSub" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Peak -- kW • Cloud --%</p>
+          </div>
+          <div id="kpiArrayFoot" class="text-[11px] text-slate-500 border-t border-slate-200 dark:border-slate-800/80 pt-2">
+            3.43 kWp • 35° SW Roof
+          </div>
+        </div>
+
+        <!-- Metric 2: Daytime Load -->
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 flex flex-col justify-between shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Daytime Usage</span>
+            <span class="p-1.5 rounded-lg bg-purple-500/15 text-purple-600 dark:text-purple-400">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+              </svg>
+            </span>
+          </div>
+          <div class="my-3">
+            <div class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white"><span id="kpiDayLoadKwh">--</span> <span class="text-base font-semibold text-slate-400">kWh</span></div>
+            <p id="kpiDayLoadSub" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Peak-rate window demand</p>
+          </div>
+          <div class="text-[11px] text-slate-500 border-t border-slate-200 dark:border-slate-800/80 pt-2">
+            Base: <span id="kpiBaseLoadLbl">400W</span> + Active
+          </div>
+        </div>
+
+        <!-- Metric 3: Expected Grid Export -->
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 flex flex-col justify-between shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Est. Grid Export</span>
+            <span class="p-1.5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+              </svg>
+            </span>
+          </div>
+          <div class="my-3">
+            <div class="text-2xl sm:text-3xl font-extrabold text-amber-600 dark:text-amber-400"><span id="kpiExportKwh">--</span> <span class="text-base font-semibold text-amber-600/80 dark:text-amber-500/80">kWh</span></div>
+            <p id="kpiExportSub" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Earn £-- at --p/kWh</p>
+          </div>
+          <div class="text-[11px] text-slate-500 border-t border-slate-200 dark:border-slate-800/80 pt-2">
+            Peak End SoC: <span id="kpiEndSoc" class="text-slate-700 dark:text-slate-300 font-semibold">--%</span>
+          </div>
+        </div>
+
+        <!-- Metric 4: Estimated Daily Savings -->
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 flex flex-col justify-between shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Daily Savings</span>
+            <span class="p-1.5 rounded-lg bg-cyan-500/15 text-cyan-600 dark:text-cyan-400">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </span>
+          </div>
+          <div class="my-3">
+            <div class="text-2xl sm:text-3xl font-extrabold text-cyan-600 dark:text-cyan-300">£<span id="kpiSavingsGbp">--</span></div>
+            <p id="kpiSavingsSub" class="text-xs text-slate-500 dark:text-slate-400 mt-1">vs. all-day peak import</p>
+          </div>
+          <div class="text-[11px] text-slate-500 border-t border-slate-200 dark:border-slate-800/80 pt-2">
+            Peak Grid Pull: <span id="kpiPeakImport" class="text-slate-700 dark:text-slate-300 font-semibold">-- kWh</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Household Load Sliders -->
+    <section class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 dark:text-white">Tomorrow's Expected Household Demand</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Adjust based on whether you are working from home with electric heating or out for the day</p>
+        </div>
+        <!-- Quick Load Scenario Buttons -->
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" data-load-preset="away" class="load-preset-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 transition">
+            🏢 Office Day (~11 kWh)
+          </button>
+          <button type="button" data-load-preset="wfh" class="load-preset-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 transition">
+            🏠 WFH Mild (~14 kWh)
+          </button>
+          <button type="button" data-load-preset="winterwfh" class="load-preset-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 transition">
+            ❄️ Cold WFH + Heater (~19 kWh)
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Slider 1: Total Daytime Household Usage -->
+        <div class="bg-slate-50 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800/80">
+          <div class="flex justify-between items-center mb-2">
+            <label for="sliderDayLoad" class="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Daytime Consumption (Peak Hours)
+            </label>
+            <span class="text-sm font-bold text-slate-900 dark:text-white"><span id="valDayLoad">14.0</span> kWh</span>
+          </div>
+          <input id="sliderDayLoad" type="range" min="5" max="28" step="0.5" value="14.0" class="w-full" />
+          <div class="flex justify-between text-[11px] text-slate-500 mt-1.5">
+            <span>5 kWh (Empty house)</span>
+            <span>14 kWh (Typical)</span>
+            <span>28 kWh (Heavy heating)</span>
+          </div>
+        </div>
+
+        <!-- Slider 2: Continuous Base Load -->
+        <div class="bg-slate-50 dark:bg-slate-950/60 p-4 rounded-xl border border-slate-200 dark:border-slate-800/80">
+          <div class="flex justify-between items-center mb-2">
+            <label for="sliderBaseLoad" class="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Continuous House Base Load (Fridges, Mesh, Dehumidifier)
+            </label>
+            <span class="text-sm font-bold text-slate-900 dark:text-white"><span id="valBaseLoad">400</span> W</span>
+          </div>
+          <input id="sliderBaseLoad" type="range" min="150" max="800" step="25" value="400" class="w-full" />
+          <div class="flex justify-between text-[11px] text-slate-500 mt-1.5">
+            <span>150W (Low idle)</span>
+            <span>400W (Default)</span>
+            <span>800W (High base)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main 24-Hour Telemetry Chart -->
+    <section class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-xl">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+        <div>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">24-Hour Solar, Load & Battery Trajectory</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            Models overnight grid charging, Plane-of-Array solar generation curve, and Battery State of Charge (%)
+          </p>
+        </div>
+        <div class="flex items-center gap-4 text-xs">
+          <span class="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium">
+            <span class="w-3 h-3 rounded-sm bg-emerald-500/80 inline-block"></span> Solar (kW)
+          </span>
+          <span class="flex items-center gap-1.5 text-purple-600 dark:text-purple-400 font-medium">
+            <span class="w-3 h-3 rounded-sm bg-purple-500/80 inline-block"></span> House Load (kW)
+          </span>
+          <span class="flex items-center gap-1.5 text-cyan-600 dark:text-cyan-400 font-medium">
+            <span class="w-3 h-1 bg-cyan-400 inline-block"></span> Battery SoC (%)
+          </span>
+        </div>
+      </div>
+
+      <div class="relative w-full h-72 sm:h-80">
+        <canvas id="energyChart"></canvas>
+      </div>
+    </section>
+
+    <!-- Hourly Breakdown Table -->
+    <section class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 dark:text-white">Hour-by-Hour Energy & Solar Geometry Breakdown</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400" id="tableSubtitle">
+            Direct + Diffuse plane-of-array irradiance for your configured coordinates & roof orientation
+          </p>
+        </div>
+      </div>
+      <div class="overflow-x-auto max-h-80">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="bg-slate-100 dark:bg-slate-950/90 text-slate-600 dark:text-slate-400 sticky top-0 z-10">
+            <tr>
+              <th class="py-2.5 px-4 font-semibold">Hour</th>
+              <th class="py-2.5 px-4 font-semibold">Sun Elev.</th>
+              <th class="py-2.5 px-4 font-semibold">Cloud</th>
+              <th class="py-2.5 px-4 font-semibold text-emerald-600 dark:text-emerald-400">Solar (kWh)</th>
+              <th class="py-2.5 px-4 font-semibold text-purple-600 dark:text-purple-400">Load (kWh)</th>
+              <th class="py-2.5 px-4 font-semibold text-cyan-600 dark:text-cyan-400">End SoC</th>
+              <th class="py-2.5 px-4 font-semibold text-amber-600 dark:text-amber-400">Grid Flow</th>
+            </tr>
+          </thead>
+          <tbody id="hourlyTableBody" class="divide-y divide-slate-200 dark:divide-slate-800/60 text-slate-700 dark:text-slate-300">
+            <!-- Populated dynamically via JS -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Footer Attribution -->
+    <footer class="text-center text-xs text-slate-500 dark:text-slate-500 pt-2">
+      Weather & Geocoding data powered by
+      <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" class="underline hover:text-emerald-500">Open-Meteo.com</a>.
+      All user configuration & location coordinates remain strictly local in your browser.
+    </footer>
+
+  </main>
+
+  <script>
+    /**
+     * Privacy-First Solar & Home Battery Overnight Charge Planner
+     * - Zero hardcoded personal postcodes or home coordinates
+     * - Defaults to London, UK (51.5074, -0.1278)
+     * - Persists user location, array, battery & tariff settings in browser localStorage
+     */
+
+    const STORAGE_KEY = 'solar_battery_planner_config_v1';
+
+    // Default neutral public configuration (safe for public GitHub repo)
+    const DEFAULT_STATE = {
+      // Location (Stored locally in browser only)
+      locationName: 'London, UK',
+      latitude: 51.5074,
+      longitude: -0.1278,
+      timezone: 'auto',
+      utcOffsetSeconds: 0,
+
+      // Hardware & Roof Configuration
+      panelCount: 7,
+      panelWatts: 490,
+      tiltDeg: 35,
+      azimuthDeg: 225, // 180 = Due South, 225 = South-West
+      systemLossesPct: 14,
+
+      // Battery & Inverter Configuration
+      batteryCapacityKwh: 10.2,
+      maxChargeKw: 6.0,
+      reservePct: 12,
+      startSocPct: 12,
+      maxAcceptableExportKwh: 0.5,
+
+      // Household Load
+      daytimeLoadKwh: 14.0,
+      baseLoadWatts: 400,
+
+      // Tariffs & Off-Peak Window
+      nightRatePence: 6.66,
+      dayRatePence: 33.87,
+      exportRatePence: 15.0,
+      offPeakStartHour: 23,
+      offPeakEndHour: 6,
+
+      // UI Theme
+      darkMode: true,
+    };
+
+    // Runtime state
+    const state = {
+      ...DEFAULT_STATE,
+      dateStr: '',
+      weatherMode: 'live', // 'live' | 'sunny' | 'partly' | 'overcast' | 'rainy'
+      liveWeatherData: null,
+      apiError: false,
+    };
+
+    let energyChartInstance = null;
+    let searchDebounceTimer = null;
+
+    // Show non-intrusive toast message
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const colors =
+        type === 'error'
+          ? 'bg-rose-950 border-rose-500/50 text-rose-200'
+          : 'bg-slate-900 border-emerald-500/40 text-emerald-200';
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-xs font-medium shadow-xl transition-opacity duration-300 ${colors}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // Load saved settings from localStorage
+    function loadSavedConfig() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          Object.keys(DEFAULT_STATE).forEach((key) => {
+            if (parsed[key] !== undefined && parsed[key] !== null) {
+              state[key] = parsed[key];
+            }
+          });
+        }
+      } catch (err) {
+        console.warn('Unable to load saved config from localStorage:', err);
+      }
+    }
+
+    // Save persistent settings to localStorage
+    function saveConfig() {
+      try {
+        const toSave = {};
+        Object.keys(DEFAULT_STATE).forEach((key) => {
+          toSave[key] = state[key];
+        });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+      } catch (err) {
+        console.warn('Unable to save config to localStorage:', err);
+      }
+    }
+
+    // Sync HTML inputs with current state
+    function syncInputsFromState() {
+      document.getElementById('hdrLocationLabel').textContent = state.locationName;
+      document.getElementById('settingsLocName').textContent = state.locationName;
+      document.getElementById('settingsLocCoords').textContent = `(${Number(state.latitude).toFixed(2)}°, ${Number(state.longitude).toFixed(2)}°)`;
+      document.getElementById('settingsLocTz').textContent = state.timezone || 'auto';
+
+      document.getElementById('locCustomName').value = state.locationName;
+      document.getElementById('locLatInput').value = state.latitude;
+      document.getElementById('locLonInput').value = state.longitude;
+      document.getElementById('locTimezoneBadge').textContent = `TZ: ${state.timezone || 'auto'}`;
+
+      document.getElementById('cfgPanelCount').value = state.panelCount;
+      document.getElementById('cfgPanelWatts').value = state.panelWatts;
+      document.getElementById('cfgTilt').value = state.tiltDeg;
+      document.getElementById('cfgAzimuth').value = state.azimuthDeg;
+      document.getElementById('cfgLosses').value = state.systemLossesPct;
+
+      document.getElementById('cfgBatteryCap').value = state.batteryCapacityKwh;
+      document.getElementById('cfgMaxChargeKw').value = state.maxChargeKw;
+      document.getElementById('cfgReservePct').value = state.reservePct;
+      document.getElementById('cfgStartSoc').value = state.startSocPct;
+      document.getElementById('quickStartSoc').value = state.startSocPct;
+      document.getElementById('cfgMaxExport').value = state.maxAcceptableExportKwh;
+
+      document.getElementById('cfgNightRate').value = state.nightRatePence;
+      document.getElementById('cfgDayRate').value = state.dayRatePence;
+      document.getElementById('cfgExportRate').value = state.exportRatePence;
+      document.getElementById('cfgOffPeakStart').value = state.offPeakStartHour;
+      document.getElementById('cfgOffPeakEnd').value = state.offPeakEndHour;
+
+      document.getElementById('sliderDayLoad').value = state.daytimeLoadKwh;
+      document.getElementById('valDayLoad').textContent = Number(state.daytimeLoadKwh).toFixed(1);
+      document.getElementById('sliderBaseLoad').value = state.baseLoadWatts;
+      document.getElementById('valBaseLoad').textContent = state.baseLoadWatts;
+
+      // Apply theme
+      if (state.darkMode) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    }
+
+    // Initialize default date to tomorrow
+    function getTomorrowDateStr() {
+      const now = new Date();
+      const tmr = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      const yyyy = tmr.getFullYear();
+      const mm = String(tmr.getMonth() + 1).padStart(2, '0');
+      const dd = String(tmr.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function formatFriendlyDate(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      return dt.toLocaleDateString('en-GB', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      });
+    }
+
+    function getDayOfYear(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const start = new Date(y, 0, 0);
+      const target = new Date(y, m - 1, d);
+      const diff = target - start;
+      return Math.floor(diff / (1000 * 60 * 60 * 24));
+    }
+
+    function getCompassDirection(azimuthDeg) {
+      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+      const idx = Math.round(((azimuthDeg % 360) + 360) % 360 / 45) % 8;
+      return dirs[idx];
+    }
+
+    function isOffPeakHour(hour) {
+      const s = state.offPeakStartHour;
+      const e = state.offPeakEndHour;
+      if (s === e) return false;
+      if (s > e) {
+        // Crosses midnight, e.g., 23:00 to 06:00
+        return hour >= s || hour < e;
+      }
+      return hour >= s && hour < e;
+    }
+
+    function getOffPeakDurationHours() {
+      const s = state.offPeakStartHour;
+      const e = state.offPeakEndHour;
+      if (s === e) return 0;
+      return s > e ? (24 - s) + e : e - s;
+    }
+
+    /**
+     * Solar Geometry & Plane-of-Array (POA) Irradiance Engine
+     * Dynamically uses configured latitude, longitude, timezone offset, tilt & azimuth.
+     */
+    function calculateSolarGeometry(dayOfYear, localHourFloat, latDeg, lonDeg, utcOffsetHours, tiltDeg, surfaceAzimuthDeg) {
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const toDeg = (rad) => (rad * 180) / Math.PI;
+
+      // Solar declination (Cooper's equation)
+      const declDeg = 23.45 * Math.sin(toRad((360 / 365) * (284 + dayOfYear)));
+      const declRad = toRad(declDeg);
+      const latRad = toRad(latDeg);
+
+      // Equation of Time + Local Standard Time Meridian adjustment
+      const B = toRad((360 / 365) * (dayOfYear - 81));
+      const eotMinutes = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);
+      const lstmDeg = 15 * utcOffsetHours;
+      const solarTime = localHourFloat + (4 * (lonDeg - lstmDeg) + eotMinutes) / 60;
+
+      // Hour angle (15° per hour from solar noon)
+      const hourAngleDeg = 15 * (solarTime - 12);
+      const hourAngleRad = toRad(hourAngleDeg);
+
+      // Solar Elevation (Altitude) angle
+      const sinElev =
+        Math.sin(latRad) * Math.sin(declRad) +
+        Math.cos(latRad) * Math.cos(declRad) * Math.cos(hourAngleRad);
+      const elevRad = Math.asin(Math.max(-1, Math.min(1, sinElev)));
+      const elevDeg = toDeg(elevRad);
+
+      if (elevDeg <= 0) {
+        return {
+          elevationDeg: elevDeg,
+          solarAzimuthDeg: 0,
+          cosIncidence: 0,
+          sinElevation: 0,
+          tiltRad: toRad(tiltDeg),
+          clearSkyGhi: 0,
+        };
+      }
+
+      // Solar Azimuth (0 = North, 90 = East, 180 = South, 270 = West)
+      const cosAz =
+        (Math.sin(declRad) - Math.sin(elevRad) * Math.sin(latRad)) /
+        (Math.cos(elevRad) * Math.cos(latRad));
+      let solarAzDeg = toDeg(Math.acos(Math.max(-1, Math.min(1, cosAz))));
+      if (hourAngleDeg > 0) {
+        solarAzDeg = 360 - solarAzDeg;
+      }
+
+      // Angle of Incidence on tilted plane
+      const tiltRad = toRad(tiltDeg);
+      const azDiffRad = toRad(solarAzDeg - surfaceAzimuthDeg);
+      const cosIncidence =
+        Math.sin(elevRad) * Math.cos(tiltRad) +
+        Math.cos(elevRad) * Math.sin(tiltRad) * Math.cos(azDiffRad);
+
+      // Clear-sky Global Horizontal Irradiance (W/m²)
+      const airMass = 1 / (Math.sin(elevRad) + 0.50572 * Math.pow(elevDeg + 6.07995, -1.6364));
+      const clearSkyDni = 1361 * Math.pow(0.7, Math.pow(airMass, 0.678));
+      const clearSkyGhi = Math.max(0, clearSkyDni * Math.sin(elevRad) * 1.12);
+
+      return {
+        elevationDeg: elevDeg,
+        solarAzimuthDeg: solarAzDeg,
+        cosIncidence: Math.max(0, cosIncidence),
+        sinElevation: Math.sin(elevRad),
+        tiltRad,
+        clearSkyGhi,
+      };
+    }
+
+    /**
+     * Open-Meteo Geocoding Search
+     */
+    async function searchLocations(query) {
+      const resultsBox = document.getElementById('locSearchResults');
+      if (!query || query.trim().length < 2) {
+        resultsBox.classList.add('hidden');
+        resultsBox.innerHTML = '';
+        return;
+      }
+
+      try {
+        const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query.trim())}&count=6&language=en&format=json`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('Geocoding API error');
+        const data = await res.json();
+
+        if (!data.results || data.results.length === 0) {
+          resultsBox.innerHTML = `<div class="px-3 py-2.5 text-xs text-slate-500">No places found for "${query}". Try a nearby town/city or enter coordinates below.</div>`;
+          resultsBox.classList.remove('hidden');
+          return;
+        }
+
+        resultsBox.innerHTML = data.results
+          .map((item) => {
+            const admin = [item.admin1, item.country].filter(Boolean).join(', ');
+            const label = [item.name, item.country_code].filter(Boolean).join(', ');
+            return `
+              <button
+                type="button"
+                class="loc-result-item w-full text-left px-3.5 py-2.5 hover:bg-emerald-500/10 transition flex items-center justify-between gap-2"
+                data-name="${label.replace(/"/g, '&quot;')}"
+                data-lat="${item.latitude}"
+                data-lon="${item.longitude}"
+                data-tz="${item.timezone || 'auto'}"
+              >
+                <div>
+                  <div class="text-xs font-bold text-slate-900 dark:text-white">${item.name}</div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400">${admin}</div>
+                </div>
+                <span class="text-[11px] font-mono text-slate-400 shrink-0">
+                  ${item.latitude.toFixed(2)}°, ${item.longitude.toFixed(2)}°
+                </span>
+              </button>
+            `;
+          })
+          .join('');
+
+        resultsBox.classList.remove('hidden');
+
+        resultsBox.querySelectorAll('.loc-result-item').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            document.getElementById('locCustomName').value = btn.dataset.name;
+            document.getElementById('locLatInput').value = parseFloat(btn.dataset.lat).toFixed(4);
+            document.getElementById('locLonInput').value = parseFloat(btn.dataset.lon).toFixed(4);
+            document.getElementById('locTimezoneBadge').textContent = `TZ: ${btn.dataset.tz}`;
+            document.getElementById('locTimezoneBadge').dataset.tz = btn.dataset.tz;
+            resultsBox.classList.add('hidden');
+          });
+        });
+      } catch (err) {
+        console.warn('Geocoding error:', err);
+        resultsBox.innerHTML = `<div class="px-3 py-2.5 text-xs text-rose-400">Location search unavailable offline. Enter Latitude & Longitude below.</div>`;
+        resultsBox.classList.remove('hidden');
+      }
+    }
+
+    /**
+     * Browser Geolocation API ("Use My GPS")
+     */
+    function detectBrowserGps() {
+      if (!navigator.geolocation) {
+        showToast('Geolocation is not supported by your browser.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btnUseGps');
+      const originalText = btn.innerHTML;
+      btn.disabled = true;
+      btn.textContent = 'Locating...';
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = Number(pos.coords.latitude.toFixed(4));
+          const lon = Number(pos.coords.longitude.toFixed(4));
+          const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'auto';
+
+          document.getElementById('locCustomName').value = `My Location (${lat.toFixed(2)}°, ${lon.toFixed(2)}°)`;
+          document.getElementById('locLatInput').value = lat;
+          document.getElementById('locLonInput').value = lon;
+          document.getElementById('locTimezoneBadge').textContent = `TZ: ${browserTz}`;
+          document.getElementById('locTimezoneBadge').dataset.tz = browserTz;
+
+          btn.disabled = false;
+          btn.innerHTML = originalText;
+          showToast('GPS coordinates detected locally in browser.');
+        },
+        (err) => {
+          btn.disabled = false;
+          btn.innerHTML = originalText;
+          showToast(`GPS permission denied or unavailable (${err.message}).`, 'error');
+        },
+        { enableHighAccuracy: false, timeout: 10000 }
+      );
+    }
+
+    /**
+     * Fetch Live Hourly Forecast from Open-Meteo API for Configured Location
+     */
+    async function fetchLiveOpenMeteo(dateStr) {
+      const statusDot = document.getElementById('statusDot');
+      const statusText = document.getElementById('weatherStatusText');
+      const refreshIcon = document.getElementById('refreshIcon');
+
+      refreshIcon.classList.add('animate-spin');
+      statusDot.className = 'w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping shrink-0';
+      statusText.textContent = `Fetching live Open-Meteo solar irradiance for ${state.locationName} (${formatFriendlyDate(dateStr)})...`;
+
+      try {
+        const tzParam = encodeURIComponent(state.timezone || 'auto');
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${state.latitude}&longitude=${state.longitude}&hourly=temperature_2m,cloud_cover,shortwave_radiation,direct_radiation,diffuse_radiation&timezone=${tzParam}&start_date=${dateStr}&end_date=${dateStr}`;
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+
+        if (!data.hourly || !data.hourly.shortwave_radiation) {
+          throw new Error('Incomplete radiation telemetry returned');
+        }
+
+        state.liveWeatherData = data.hourly;
+        if (data.timezone) {
+          state.timezone = data.timezone;
+          document.getElementById('settingsLocTz').textContent = data.timezone;
+          document.getElementById('locTimezoneBadge').textContent = `TZ: ${data.timezone}`;
+        }
+        if (typeof data.utc_offset_seconds === 'number') {
+          state.utcOffsetSeconds = data.utc_offset_seconds;
+        }
+        state.apiError = false;
+        saveConfig();
+        updateWeatherStatusBanner();
+      } catch (err) {
+        console.warn('Open-Meteo fallback triggered:', err);
+        state.liveWeatherData = null;
+        state.apiError = true;
+        if (state.weatherMode === 'live') {
+          state.weatherMode = 'partly';
+          highlightWeatherPill('partly');
+        }
+        statusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0';
+        statusText.innerHTML = `<span class="text-amber-600 dark:text-amber-300 font-semibold">Date outside 16-day live forecast window or offline:</span> Using seasonal solar geometry model (Partly Cloudy) for ${state.locationName} on ${formatFriendlyDate(dateStr)}.`;
+      } finally {
+        refreshIcon.classList.remove('animate-spin');
+      }
+    }
+
+    function updateWeatherStatusBanner() {
+      const statusDot = document.getElementById('statusDot');
+      const statusText = document.getElementById('weatherStatusText');
+      const friendly = formatFriendlyDate(state.dateStr);
+
+      if (state.weatherMode === 'live' && state.liveWeatherData) {
+        const clouds = state.liveWeatherData.cloud_cover.slice(8, 17);
+        const avgCloud = Math.round(clouds.reduce((a, b) => a + b, 0) / clouds.length);
+        const maxTemp = Math.max(...state.liveWeatherData.temperature_2m).toFixed(1);
+        statusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0';
+        statusText.innerHTML = `<span class="text-emerald-600 dark:text-emerald-400 font-semibold">Live Open-Meteo Forecast (${state.locationName} • ${friendly}):</span> Avg daytime cloud <strong>${avgCloud}%</strong> • High <strong>${maxTemp}°C</strong>.`;
+      } else {
+        const labels = {
+          sunny: '☀️ Simulated Clear Blue Sky (10% cloud)',
+          partly: '⛅ Simulated Partly Cloudy Day (45% cloud)',
+          overcast: '☁️ Simulated Thick Overcast Layer (85% cloud)',
+          rainy: '🌧️ Simulated Heavy Rain / Dark Cloud (96% cloud)',
+        };
+        statusDot.className = 'w-2.5 h-2.5 rounded-full bg-cyan-400 shrink-0';
+        statusText.innerHTML = `<span class="text-cyan-600 dark:text-cyan-300 font-semibold">${labels[state.weatherMode] || 'Simulated Weather'}</span> for ${state.locationName} on ${friendly}.`;
+      }
+    }
+
+    /**
+     * Build 24-Hour Solar Generation & Household Load Arrays
+     */
+    function generateHourlyForecast() {
+      const dayOfYear = getDayOfYear(state.dateStr);
+      const peakKwp = (state.panelCount * state.panelWatts) / 1000;
+      const lossFactor = 1 - state.systemLossesPct / 100;
+      const utcOffsetHours = (state.utcOffsetSeconds || 0) / 3600;
+
+      const weatherPresets = {
+        sunny: { cloudPct: 10, transmittance: 0.96, diffuseShare: 0.18, tempC: 16 },
+        partly: { cloudPct: 45, transmittance: 0.65, diffuseShare: 0.48, tempC: 13 },
+        overcast: { cloudPct: 85, transmittance: 0.28, diffuseShare: 0.88, tempC: 10 },
+        rainy: { cloudPct: 96, transmittance: 0.14, diffuseShare: 0.96, tempC: 8 },
+      };
+
+      const hourlySolar = [];
+      const hourlyLoad = [];
+      const hourlyMeta = [];
+
+      // Count peak-rate (daytime) hours vs off-peak hours
+      let peakHourCount = 0;
+      for (let h = 0; h < 24; h++) {
+        if (!isOffPeakHour(h)) peakHourCount++;
+      }
+      peakHourCount = Math.max(1, peakHourCount);
+
+      const baseKw = state.baseLoadWatts / 1000;
+      const basePeakHoursKwh = baseKw * peakHourCount;
+      const activePeakKwh = Math.max(0, state.daytimeLoadKwh - basePeakHoursKwh);
+
+      // Relative activity profile across 24 hours
+      const hourlyActivityWeights = [
+        0.1, 0.05, 0.05, 0.05, 0.05, 0.2,
+        0.7, 1.1, 1.3, 1.1, 1.0, 1.0,
+        1.1, 1.1, 1.0, 0.9, 1.0, 1.3,
+        1.4, 1.2, 0.9, 0.6, 0.3, 0.15,
+      ];
+
+      let peakWeightSum = 0;
+      for (let h = 0; h < 24; h++) {
+        if (!isOffPeakHour(h)) {
+          peakWeightSum += hourlyActivityWeights[h];
+        }
+      }
+      peakWeightSum = Math.max(1, peakWeightSum);
+
+      for (let h = 0; h < 24; h++) {
+        const geom = calculateSolarGeometry(
+          dayOfYear,
+          h + 0.5,
+          state.latitude,
+          state.longitude,
+          utcOffsetHours,
+          state.tiltDeg,
+          state.azimuthDeg
+        );
+
+        let poaIrradianceWm2 = 0;
+        let cloudPct = 0;
+        let tempC = 11;
+
+        if (geom.elevationDeg > 0) {
+          if (state.weatherMode === 'live' && state.liveWeatherData) {
+            const ghi = state.liveWeatherData.shortwave_radiation[h] || 0;
+            const directHoriz = state.liveWeatherData.direct_radiation[h] || 0;
+            const diffuseHoriz = state.liveWeatherData.diffuse_radiation[h] || ghi;
+            cloudPct = state.liveWeatherData.cloud_cover[h] ?? 50;
+            tempC = state.liveWeatherData.temperature_2m[h] ?? 11;
+
+            const sinElevSafe = Math.max(0.12, geom.sinElevation);
+            const beamPoa = directHoriz * (geom.cosIncidence / sinElevSafe);
+            const skyViewFactor = (1 + Math.cos(geom.tiltRad)) / 2;
+            const groundAlbedo = 0.2 * ghi * ((1 - Math.cos(geom.tiltRad)) / 2);
+            poaIrradianceWm2 = Math.max(0, beamPoa + diffuseHoriz * skyViewFactor + groundAlbedo);
+          } else {
+            const preset = weatherPresets[state.weatherMode] || weatherPresets.partly;
+            cloudPct = preset.cloudPct;
+            tempC = preset.tempC;
+
+            const ghi = geom.clearSkyGhi * preset.transmittance;
+            const diffuseHoriz = ghi * preset.diffuseShare;
+            const directHoriz = Math.max(0, ghi - diffuseHoriz);
+
+            const sinElevSafe = Math.max(0.12, geom.sinElevation);
+            const beamPoa = directHoriz * (geom.cosIncidence / sinElevSafe);
+            const skyViewFactor = (1 + Math.cos(geom.tiltRad)) / 2;
+            const groundAlbedo = 0.2 * ghi * ((1 - Math.cos(geom.tiltRad)) / 2);
+            poaIrradianceWm2 = Math.max(0, beamPoa + diffuseHoriz * skyViewFactor + groundAlbedo);
+          }
+        } else {
+          if (state.weatherMode === 'live' && state.liveWeatherData) {
+            cloudPct = state.liveWeatherData.cloud_cover[h] ?? 50;
+            tempC = state.liveWeatherData.temperature_2m[h] ?? 8;
+          } else {
+            cloudPct = (weatherPresets[state.weatherMode] || weatherPresets.partly).cloudPct;
+          }
+        }
+
+        // Cell temperature derating (-0.35% per °C above 25°C)
+        const cellTemp = tempC + (poaIrradianceWm2 / 800) * 20;
+        const tempFactor = 1 - Math.max(0, cellTemp - 25) * 0.0035;
+
+        let solarKwh = peakKwp * (poaIrradianceWm2 / 1000) * lossFactor * tempFactor;
+        solarKwh = Math.min(state.maxChargeKw, Math.max(0, solarKwh));
+
+        // Hourly House Load (kWh)
+        let loadKwh = baseKw;
+        if (!isOffPeakHour(h)) {
+          loadKwh += activePeakKwh * (hourlyActivityWeights[h] / peakWeightSum);
+        }
+
+        hourlySolar.push(solarKwh);
+        hourlyLoad.push(loadKwh);
+        hourlyMeta.push({
+          hour: h,
+          elevationDeg: geom.elevationDeg,
+          cloudPct,
+          tempC,
+        });
+      }
+
+      return { hourlySolar, hourlyLoad, hourlyMeta };
+    }
+
+    /**
+     * Simulate a 24-hour battery & grid energy flow given an overnight target SoC (%)
+     */
+    function simulateDayWithTargetSoc(targetSocPct, hourlySolar, hourlyLoad) {
+      const cap = state.batteryCapacityKwh;
+      const minKwh = cap * (state.reservePct / 100);
+      const targetKwh = cap * (targetSocPct / 100);
+      const roundTripEff = 0.94;
+      const inverterMaxKw = state.maxChargeKw;
+
+      let batteryKwh = cap * (state.startSocPct / 100);
+      let gridNightImportKwh = 0;
+      let gridDayImportKwh = 0;
+      let gridExportKwh = 0;
+      let maxBatteryKwhReached = batteryKwh;
+
+      const socSeries = [];
+      const gridFlowSeries = [];
+
+      const offPeakHrs = Math.max(1, getOffPeakDurationHours());
+      const neededChargeKwh = Math.max(0, targetKwh - batteryKwh);
+      const hourlyChargeTarget = neededChargeKwh / offPeakHrs;
+
+      for (let h = 0; h < 24; h++) {
+        const solar = hourlySolar[h];
+        const load = hourlyLoad[h];
+        let netGridKwh = 0; // + = import, - = export
+
+        if (isOffPeakHour(h)) {
+          // Off-peak window: house runs off cheap grid + battery charges up to targetKwh
+          const remainingToTarget = Math.max(0, targetKwh - batteryKwh);
+          const chargeStep = Math.min(hourlyChargeTarget, remainingToTarget, cap - batteryKwh, inverterMaxKw);
+          batteryKwh += chargeStep;
+          const gridDraw = load + chargeStep / Math.sqrt(roundTripEff);
+          gridNightImportKwh += gridDraw;
+          netGridKwh = gridDraw;
+        } else {
+          // Daytime / Peak window: Self-consumption mode
+          const netSolar = solar - load;
+
+          if (netSolar >= 0) {
+            const spaceInBattery = cap - batteryKwh;
+            const storedInBattery = Math.min(spaceInBattery, netSolar * Math.sqrt(roundTripEff), inverterMaxKw);
+            batteryKwh += storedInBattery;
+
+            const remainingSurplus = netSolar - storedInBattery / Math.sqrt(roundTripEff);
+            if (remainingSurplus > 0) {
+              gridExportKwh += remainingSurplus;
+              netGridKwh = -remainingSurplus;
+            }
+          } else {
+            const deficit = -netSolar;
+            const availableInBattery = Math.max(0, batteryKwh - minKwh);
+            const fromBattery = Math.min(availableInBattery, deficit, inverterMaxKw);
+            batteryKwh -= fromBattery;
+
+            const unservedDeficit = deficit - fromBattery;
+            if (unservedDeficit > 0) {
+              gridDayImportKwh += unservedDeficit;
+              netGridKwh = unservedDeficit;
+            }
+          }
+        }
+
+        if (batteryKwh > maxBatteryKwhReached) {
+          maxBatteryKwhReached = batteryKwh;
+        }
+
+        socSeries.push(Math.round((batteryKwh / cap) * 1000) / 10);
+        gridFlowSeries.push(netGridKwh);
+      }
+
+      return {
+        targetSocPct,
+        neededChargeKwh,
+        gridNightImportKwh,
+        gridDayImportKwh,
+        gridExportKwh,
+        peakSocPct: Math.round((maxBatteryKwhReached / cap) * 100),
+        endSocPct: Math.round((batteryKwh / cap) * 100),
+        socSeries,
+        gridFlowSeries,
+      };
+    }
+
+    /**
+     * Find Optimal Overnight Target SoC (%)
+     */
+    function findOptimalTargetSoc(hourlySolar, hourlyLoad) {
+      const minFloor = Math.max(state.reservePct, state.startSocPct);
+      let bestSim = simulateDayWithTargetSoc(minFloor, hourlySolar, hourlyLoad);
+
+      for (let soc = minFloor; soc <= 100; soc += 1) {
+        const sim = simulateDayWithTargetSoc(soc, hourlySolar, hourlyLoad);
+        if (sim.gridExportKwh <= state.maxAcceptableExportKwh + 0.05) {
+          bestSim = sim;
+        } else {
+          break;
+        }
+      }
+      return bestSim;
+    }
+
+    /**
+     * Main Recalculation & UI Update Pipeline
+     */
+    function recalculateAndRender() {
+      const { hourlySolar, hourlyLoad, hourlyMeta } = generateHourlyForecast();
+      const optimalSim = findOptimalTargetSoc(hourlySolar, hourlyLoad);
+
+      const totalSolarKwh = hourlySolar.reduce((a, b) => a + b, 0);
+      let totalDayLoadKwh = 0;
+      for (let h = 0; h < 24; h++) {
+        if (!isOffPeakHour(h)) totalDayLoadKwh += hourlyLoad[h];
+      }
+
+      const peakSolarKw = Math.max(...hourlySolar);
+      const daytimeClouds = hourlyMeta.slice(8, 17).map((m) => m.cloudPct);
+      const avgCloudPct = Math.round(daytimeClouds.reduce((a, b) => a + b, 0) / daytimeClouds.length);
+
+      // Financial Calculations
+      const nightRateGbp = state.nightRatePence / 100;
+      const dayRateGbp = state.dayRatePence / 100;
+      const exportRateGbp = state.exportRatePence / 100;
+
+      const baselineCostGbp = totalDayLoadKwh * dayRateGbp;
+      const batteryChargeCostGbp = optimalSim.neededChargeKwh * nightRateGbp;
+      const peakGridCostGbp = optimalSim.gridDayImportKwh * dayRateGbp;
+      const exportRevenueGbp = optimalSim.gridExportKwh * exportRateGbp;
+      const actualNetCostGbp = batteryChargeCostGbp + peakGridCostGbp - exportRevenueGbp;
+      const dailySavingsGbp = Math.max(0, baselineCostGbp - actualNetCostGbp);
+
+      // Array Badges
+      const peakKwp = ((state.panelCount * state.panelWatts) / 1000).toFixed(2);
+      const compass = getCompassDirection(state.azimuthDeg);
+      document.getElementById('lblPeakKwp').textContent = peakKwp;
+      document.getElementById('hdrArrayBadge').textContent = `${peakKwp} kWp ${compass}`;
+      document.getElementById('kpiArrayFoot').textContent = `${peakKwp} kWp • ${state.tiltDeg}° ${compass} Roof`;
+      document.getElementById('lblDateBadge').textContent = formatFriendlyDate(state.dateStr);
+
+      const startStr = `${String(state.offPeakStartHour).padStart(2, '0')}:00`;
+      const endStr = `${String(state.offPeakEndHour).padStart(2, '0')}:00`;
+      document.getElementById('lblOffPeakWindowSummary').textContent = `Off-peak window: ${startStr}–${endStr}`;
+
+      // Update Hero Recommendation Card
+      document.getElementById('recTargetSoc').textContent = `${optimalSim.targetSocPct}%`;
+      document.getElementById('recGridChargeKwh').textContent =
+        optimalSim.neededChargeKwh > 0.1
+          ? `(+${optimalSim.neededChargeKwh.toFixed(1)} kWh from grid tonight)`
+          : `(No overnight top-up needed)`;
+
+      // Progress Bar Segments
+      const resW = state.reservePct;
+      const startExtraW = Math.max(0, state.startSocPct - state.reservePct);
+      const chargeW = Math.max(0, optimalSim.targetSocPct - Math.max(state.reservePct, state.startSocPct));
+      document.getElementById('barReserveText').textContent = `${state.reservePct}%`;
+      document.getElementById('barStartText').textContent = `${state.startSocPct}%`;
+      document.getElementById('barTargetText').textContent = `${optimalSim.targetSocPct}%`;
+      document.getElementById('barReserveFill').style.width = `${resW}%`;
+      document.getElementById('barStartFill').style.width = `${startExtraW}%`;
+      document.getElementById('barChargeFill').style.width = `${chargeW}%`;
+
+      // Plain-English Explanation
+      const usableCap = (state.batteryCapacityKwh * (1 - state.reservePct / 100)).toFixed(1);
+      let explanation = '';
+      if (optimalSim.targetSocPct >= 95) {
+        explanation = `Your ${peakKwp} kWp solar array in <strong>${state.locationName}</strong> is forecast to generate <strong>${totalSolarKwh.toFixed(1)} kWh</strong>, while your home will use ~<strong>${totalDayLoadKwh.toFixed(1)} kWh</strong> during peak hours. Because daytime demand absorbs all solar output, charge your battery to <strong>${optimalSim.targetSocPct}%</strong> overnight at ${state.nightRatePence}p/kWh to maximize cheap storage with minimal export (<strong>${optimalSim.gridExportKwh.toFixed(1)} kWh</strong>).`;
+      } else if (optimalSim.targetSocPct <= Math.max(state.reservePct, state.startSocPct) + 3) {
+        explanation = `Strong sunshine forecast for <strong>${state.locationName}</strong>! Your ${compass} panels will generate ~<strong>${totalSolarKwh.toFixed(1)} kWh</strong>—enough to run your home (<strong>${totalDayLoadKwh.toFixed(1)} kWh</strong>) and refill your ${usableCap} kWh usable battery for free. Skip overnight grid charging (keep target at <strong>${optimalSim.targetSocPct}%</strong>) so you don't spill excess solar to the grid (est. export: <strong>${optimalSim.gridExportKwh.toFixed(1)} kWh</strong>).`;
+      } else {
+        explanation = `Your array is forecast to generate <strong>${totalSolarKwh.toFixed(1)} kWh</strong> against <strong>${totalDayLoadKwh.toFixed(1)} kWh</strong> of daytime home usage. Capping overnight grid charge at <strong>${optimalSim.targetSocPct}%</strong> leaves just enough headroom in your ${state.batteryCapacityKwh} kWh battery to soak up tomorrow's solar surplus—peaking around <strong>${optimalSim.peakSocPct}% SoC</strong> while keeping grid export to <strong>${optimalSim.gridExportKwh.toFixed(1)} kWh</strong>.`;
+      }
+      document.getElementById('recExplanation').innerHTML = explanation;
+
+      // Update 4 KPI Cards
+      document.getElementById('kpiSolarKwh').textContent = totalSolarKwh.toFixed(1);
+      document.getElementById('kpiSolarSub').textContent = `Peak ${peakSolarKw.toFixed(2)} kW • Cloud ${avgCloudPct}%`;
+
+      document.getElementById('kpiDayLoadKwh').textContent = totalDayLoadKwh.toFixed(1);
+      document.getElementById('kpiBaseLoadLbl').textContent = `${state.baseLoadWatts}W`;
+
+      document.getElementById('kpiExportKwh').textContent = optimalSim.gridExportKwh.toFixed(1);
+      document.getElementById('kpiExportSub').textContent = `Earn £${exportRevenueGbp.toFixed(2)} at ${state.exportRatePence}p/kWh`;
+      document.getElementById('kpiEndSoc').textContent = `${optimalSim.peakSocPct}%`;
+
+      document.getElementById('kpiSavingsGbp').textContent = dailySavingsGbp.toFixed(2);
+      document.getElementById('kpiPeakImport').textContent = `${optimalSim.gridDayImportKwh.toFixed(1)} kWh`;
+
+      // Update Chart & Hourly Table
+      renderChart(hourlySolar, hourlyLoad, optimalSim.socSeries);
+      renderHourlyTable(hourlySolar, hourlyLoad, hourlyMeta, optimalSim);
+    }
+
+    /**
+     * Render / Update Chart.js Dual-Axis Graph
+     */
+    function renderChart(hourlySolar, hourlyLoad, socSeries) {
+      const labels = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, '0')}:00`);
+      const ctx = document.getElementById('energyChart').getContext('2d');
+      const isDark = state.darkMode;
+      const gridColor = isDark ? 'rgba(51, 65, 85, 0.25)' : 'rgba(148, 163, 184, 0.25)';
+      const tickColor = isDark ? '#94a3b8' : '#475569';
+
+      if (energyChartInstance) {
+        energyChartInstance.data.labels = labels;
+        energyChartInstance.data.datasets[0].data = hourlySolar.map((v) => Number(v.toFixed(2)));
+        energyChartInstance.data.datasets[1].data = hourlyLoad.map((v) => Number(v.toFixed(2)));
+        energyChartInstance.data.datasets[2].data = socSeries;
+        energyChartInstance.options.scales.x.grid.color = gridColor;
+        energyChartInstance.options.scales.x.ticks.color = tickColor;
+        energyChartInstance.options.scales.yPower.grid.color = gridColor;
+        energyChartInstance.options.scales.yPower.ticks.color = tickColor;
+        energyChartInstance.update();
+        return;
+      }
+
+      energyChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              type: 'line',
+              label: 'Battery SoC (%)',
+              data: socSeries,
+              borderColor: '#06b6d4',
+              backgroundColor: 'rgba(6, 182, 212, 0.12)',
+              borderWidth: 2.5,
+              tension: 0.35,
+              pointRadius: 2,
+              pointHoverRadius: 5,
+              yAxisID: 'ySoc',
+              fill: true,
+              order: 1,
+            },
+            {
+              type: 'bar',
+              label: 'Solar Generation (kW)',
+              data: hourlySolar.map((v) => Number(v.toFixed(2))),
+              backgroundColor: 'rgba(16, 185, 129, 0.85)',
+              borderRadius: 4,
+              yAxisID: 'yPower',
+              order: 2,
+            },
+            {
+              type: 'line',
+              label: 'House Load (kW)',
+              data: hourlyLoad.map((v) => Number(v.toFixed(2))),
+              borderColor: '#a855f7',
+              backgroundColor: 'transparent',
+              borderWidth: 2,
+              borderDash: [4, 4],
+              tension: 0.3,
+              pointRadius: 0,
+              pointHoverRadius: 4,
+              yAxisID: 'yPower',
+              order: 0,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: {
+            mode: 'index',
+            intersect: false,
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0f172a',
+              titleColor: '#f8fafc',
+              bodyColor: '#cbd5e1',
+              borderColor: '#334155',
+              borderWidth: 1,
+              padding: 10,
+            },
+          },
+          scales: {
+            x: {
+              grid: { color: gridColor },
+              ticks: { color: tickColor, font: { size: 11 } },
+            },
+            yPower: {
+              type: 'linear',
+              position: 'left',
+              min: 0,
+              suggestedMax: 3.6,
+              title: {
+                display: true,
+                text: 'Power (kW)',
+                color: tickColor,
+                font: { size: 11 },
+              },
+              grid: { color: gridColor },
+              ticks: { color: tickColor, font: { size: 11 } },
+            },
+            ySoc: {
+              type: 'linear',
+              position: 'right',
+              min: 0,
+              max: 100,
+              title: {
+                display: true,
+                text: 'Battery SoC (%)',
+                color: '#06b6d4',
+                font: { size: 11 },
+              },
+              grid: { drawOnChartArea: false },
+              ticks: {
+                color: '#06b6d4',
+                font: { size: 11 },
+                callback: (val) => `${val}%`,
+              },
+            },
+          },
+        },
+      });
+    }
+
+    /**
+     * Render Hourly Breakdown Table
+     */
+    function renderHourlyTable(hourlySolar, hourlyLoad, hourlyMeta, optimalSim) {
+      const tbody = document.getElementById('hourlyTableBody');
+      const rows = [];
+
+      for (let h = 0; h < 24; h++) {
+        const hourLabel = `${String(h).padStart(2, '0')}:00`;
+        const elev = hourlyMeta[h].elevationDeg;
+        const elevStr = elev > 0 ? `${elev.toFixed(0)}°` : 'Night';
+        const cloudStr = `${Math.round(hourlyMeta[h].cloudPct)}%`;
+        const solar = hourlySolar[h];
+        const load = hourlyLoad[h];
+        const soc = optimalSim.socSeries[h];
+        const flow = optimalSim.gridFlowSeries[h];
+
+        let flowBadge = `<span class="text-slate-400">0.00 kWh</span>`;
+        if (flow > 0.02) {
+          const isNight = isOffPeakHour(h);
+          flowBadge = isNight
+            ? `<span class="text-cyan-600 dark:text-cyan-400 font-medium">+${flow.toFixed(2)} kWh (Off-Peak)</span>`
+            : `<span class="text-rose-600 dark:text-rose-400 font-medium">+${flow.toFixed(2)} kWh (Peak)</span>`;
+        } else if (flow < -0.02) {
+          flowBadge = `<span class="text-amber-600 dark:text-amber-400 font-semibold">${flow.toFixed(2)} kWh (Export)</span>`;
+        }
+
+        rows.push(`
+          <tr class="hover:bg-slate-100/70 dark:hover:bg-slate-800/40 transition">
+            <td class="py-2 px-4 font-semibold text-slate-900 dark:text-white">${hourLabel}</td>
+            <td class="py-2 px-4 text-slate-500 dark:text-slate-400">${elevStr}</td>
+            <td class="py-2 px-4 text-slate-500 dark:text-slate-400">${cloudStr}</td>
+            <td class="py-2 px-4 font-semibold ${solar > 0.05 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}">${solar.toFixed(2)}</td>
+            <td class="py-2 px-4 text-purple-600 dark:text-purple-300">${load.toFixed(2)}</td>
+            <td class="py-2 px-4 font-semibold text-cyan-600 dark:text-cyan-300">${soc.toFixed(0)}%</td>
+            <td class="py-2 px-4">${flowBadge}</td>
+          </tr>
+        `);
+      }
+
+      tbody.innerHTML = rows.join('');
+    }
+
+    function highlightWeatherPill(mode) {
+      document.querySelectorAll('.weather-pill').forEach((btn) => {
+        const isActive = btn.dataset.weather === mode;
+        btn.className = isActive
+          ? 'weather-pill px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 transition'
+          : 'weather-pill px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/70 transition';
+      });
+    }
+
+    function openLocationModal() {
+      const modal = document.getElementById('locationModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      document.getElementById('locSearchInput').value = '';
+      document.getElementById('locSearchResults').classList.add('hidden');
+      document.getElementById('locSearchInput').focus();
+    }
+
+    function closeLocationModal() {
+      const modal = document.getElementById('locationModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // Bind UI Event Listeners
+    function bindEvents() {
+      // Theme Toggle
+      document.getElementById('btnToggleTheme').addEventListener('click', () => {
+        state.darkMode = !state.darkMode;
+        if (state.darkMode) {
+          document.documentElement.classList.add('dark');
+        } else {
+          document.documentElement.classList.remove('dark');
+        }
+        saveConfig();
+        recalculateAndRender();
+      });
+
+      // Location Modal Open/Close
+      document.getElementById('btnOpenLocationModal').addEventListener('click', openLocationModal);
+      document.getElementById('btnLocationHeader').addEventListener('click', openLocationModal);
+      document.getElementById('btnSettingsChangeLoc').addEventListener('click', openLocationModal);
+      document.getElementById('btnCloseLocationModal').addEventListener('click', closeLocationModal);
+      document.getElementById('btnCancelLocationModal').addEventListener('click', closeLocationModal);
+
+      // Close modal on backdrop click
+      document.getElementById('locationModal').addEventListener('click', (e) => {
+        if (e.target.id === 'locationModal') closeLocationModal();
+      });
+
+      // Geocoding Search Input (Debounced)
+      document.getElementById('locSearchInput').addEventListener('input', (e) => {
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = setTimeout(() => {
+          searchLocations(e.target.value);
+        }, 300);
+      });
+
+      // GPS Button
+      document.getElementById('btnUseGps').addEventListener('click', detectBrowserGps);
+
+      // Save Location Button
+      document.getElementById('btnSaveLocation').addEventListener('click', async () => {
+        const lat = parseFloat(document.getElementById('locLatInput').value);
+        const lon = parseFloat(document.getElementById('locLonInput').value);
+        const name = document.getElementById('locCustomName').value.trim() || `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
+        const tz = document.getElementById('locTimezoneBadge').dataset.tz || 'auto';
+
+        if (isNaN(lat) || lat < -90 || lat > 90 || isNaN(lon) || lon < -180 || lon > 180) {
+          showToast('Please enter valid latitude (-90 to 90) and longitude (-180 to 180).', 'error');
+          return;
+        }
+
+        state.latitude = lat;
+        state.longitude = lon;
+        state.locationName = name;
+        state.timezone = tz;
+
+        syncInputsFromState();
+        saveConfig();
+        closeLocationModal();
+
+        state.weatherMode = 'live';
+        highlightWeatherPill('live');
+        await fetchLiveOpenMeteo(state.dateStr);
+        recalculateAndRender();
+        showToast(`Location updated to ${name} (saved locally).`);
+      });
+
+      // Settings Drawer Toggle
+      document.getElementById('btnToggleSettings').addEventListener('click', () => {
+        document.getElementById('settingsPanel').classList.toggle('hidden');
+      });
+
+      // Date Picker Change
+      document.getElementById('forecastDate').addEventListener('change', async (e) => {
+        if (!e.target.value) return;
+        state.dateStr = e.target.value;
+        if (state.weatherMode === 'live') {
+          await fetchLiveOpenMeteo(state.dateStr);
+        } else {
+          updateWeatherStatusBanner();
+        }
+        recalculateAndRender();
+      });
+
+      // Live Forecast Refresh Button
+      document.getElementById('btnRefreshLive').addEventListener('click', async () => {
+        state.weatherMode = 'live';
+        highlightWeatherPill('live');
+        await fetchLiveOpenMeteo(state.dateStr);
+        recalculateAndRender();
+      });
+
+      // Weather Simulation Pills
+      document.querySelectorAll('.weather-pill').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const mode = btn.dataset.weather;
+          state.weatherMode = mode;
+          highlightWeatherPill(mode);
+          if (mode === 'live') {
+            await fetchLiveOpenMeteo(state.dateStr);
+          } else {
+            updateWeatherStatusBanner();
+          }
+          recalculateAndRender();
+        });
+      });
+
+      // Load Presets
+      document.querySelectorAll('.load-preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const preset = btn.dataset.loadPreset;
+          document.querySelectorAll('.load-preset-btn').forEach((b) => {
+            b.className =
+              b === btn
+                ? 'load-preset-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 transition'
+                : 'load-preset-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 transition';
+          });
+
+          if (preset === 'away') state.daytimeLoadKwh = 11.0;
+          if (preset === 'wfh') state.daytimeLoadKwh = 14.0;
+          if (preset === 'winterwfh') state.daytimeLoadKwh = 19.0;
+
+          document.getElementById('sliderDayLoad').value = state.daytimeLoadKwh;
+          document.getElementById('valDayLoad').textContent = state.daytimeLoadKwh.toFixed(1);
+          saveConfig();
+          recalculateAndRender();
+        });
+      });
+
+      // Sliders
+      document.getElementById('sliderDayLoad').addEventListener('input', (e) => {
+        state.daytimeLoadKwh = parseFloat(e.target.value);
+        document.getElementById('valDayLoad').textContent = state.daytimeLoadKwh.toFixed(1);
+        saveConfig();
+        recalculateAndRender();
+      });
+
+      document.getElementById('sliderBaseLoad').addEventListener('input', (e) => {
+        state.baseLoadWatts = parseInt(e.target.value, 10);
+        document.getElementById('valBaseLoad').textContent = state.baseLoadWatts;
+        saveConfig();
+        recalculateAndRender();
+      });
+
+      // Quick inline Evening SoC input synced with settings drawer input
+      document.getElementById('quickStartSoc').addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (!isNaN(val) && val >= 0 && val <= 100) {
+          state.startSocPct = val;
+          document.getElementById('cfgStartSoc').value = val;
+          saveConfig();
+          recalculateAndRender();
+        }
+      });
+
+      document.getElementById('cfgStartSoc').addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (!isNaN(val) && val >= 0 && val <= 100) {
+          state.startSocPct = val;
+          document.getElementById('quickStartSoc').value = val;
+          saveConfig();
+          recalculateAndRender();
+        }
+      });
+
+      // Hardware & Tariff Config Inputs
+      const configBindings = [
+        ['cfgPanelCount', 'panelCount', 'int'],
+        ['cfgPanelWatts', 'panelWatts', 'int'],
+        ['cfgTilt', 'tiltDeg', 'float'],
+        ['cfgAzimuth', 'azimuthDeg', 'float'],
+        ['cfgLosses', 'systemLossesPct', 'float'],
+        ['cfgBatteryCap', 'batteryCapacityKwh', 'float'],
+        ['cfgMaxChargeKw', 'maxChargeKw', 'float'],
+        ['cfgReservePct', 'reservePct', 'float'],
+        ['cfgMaxExport', 'maxAcceptableExportKwh', 'float'],
+        ['cfgNightRate', 'nightRatePence', 'float'],
+        ['cfgDayRate', 'dayRatePence', 'float'],
+        ['cfgExportRate', 'exportRatePence', 'float'],
+        ['cfgOffPeakStart', 'offPeakStartHour', 'int'],
+        ['cfgOffPeakEnd', 'offPeakEndHour', 'int'],
+      ];
+
+      configBindings.forEach(([elId, stateKey, type]) => {
+        document.getElementById(elId).addEventListener('input', (e) => {
+          const val = type === 'int' ? parseInt(e.target.value, 10) : parseFloat(e.target.value);
+          if (!isNaN(val)) {
+            state[stateKey] = val;
+            saveConfig();
+            recalculateAndRender();
+          }
+        });
+      });
+
+      // Tariff Preset Selector
+      document.getElementById('cfgTariffPreset').addEventListener('change', (e) => {
+        const val = e.target.value;
+        if (val === 'ev7') {
+          state.nightRatePence = 6.66;
+          state.dayRatePence = 33.87;
+          state.exportRatePence = 15.0;
+          state.maxAcceptableExportKwh = 0.5;
+          state.offPeakStartHour = 23;
+          state.offPeakEndHour = 6;
+        } else if (val === 'octopus') {
+          state.nightRatePence = 9.40;
+          state.dayRatePence = 33.06;
+          state.exportRatePence = 12.0;
+          state.maxAcceptableExportKwh = 0.5;
+          state.offPeakStartHour = 0;
+          state.offPeakEndHour = 5;
+        } else if (val === 'nompan') {
+          state.nightRatePence = 6.66;
+          state.dayRatePence = 33.87;
+          state.exportRatePence = 0.0;
+          state.maxAcceptableExportKwh = 0.0;
+          state.offPeakStartHour = 23;
+          state.offPeakEndHour = 6;
+        }
+        syncInputsFromState();
+        saveConfig();
+        recalculateAndRender();
+      });
+
+      // Export Config JSON
+      document.getElementById('btnExportJson').addEventListener('click', () => {
+        const exportObj = {};
+        Object.keys(DEFAULT_STATE).forEach((k) => {
+          exportObj[k] = state[k];
+        });
+        const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'solar-battery-planner-config.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Configuration exported to JSON.');
+      });
+
+      // Import Config JSON
+      document.getElementById('inputImportJson').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            Object.keys(DEFAULT_STATE).forEach((k) => {
+              if (parsed[k] !== undefined) state[k] = parsed[k];
+            });
+            syncInputsFromState();
+            saveConfig();
+            await fetchLiveOpenMeteo(state.dateStr);
+            recalculateAndRender();
+            showToast('Configuration imported & saved locally.');
+          } catch (err) {
+            showToast('Invalid JSON configuration file.', 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      // Reset Defaults Button
+      document.getElementById('btnResetDefaults').addEventListener('click', async () => {
+        localStorage.removeItem(STORAGE_KEY);
+        Object.assign(state, DEFAULT_STATE);
+        syncInputsFromState();
+        await fetchLiveOpenMeteo(state.dateStr);
+        recalculateAndRender();
+        showToast('Reset to public default settings (London, UK).');
+      });
+    }
+
+    // Boot Application
+    window.addEventListener('DOMContentLoaded', async () => {
+      loadSavedConfig();
+      state.dateStr = getTomorrowDateStr();
+      document.getElementById('forecastDate').value = state.dateStr;
+      syncInputsFromState();
+      bindEvents();
+      await fetchLiveOpenMeteo(state.dateStr);
+      recalculateAndRender();
+    });
+  </script>
+</body>
+</html>
